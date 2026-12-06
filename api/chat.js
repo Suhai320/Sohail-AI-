@@ -6,14 +6,18 @@ export default async function handler(req, res) {
 
   try {
     const { message, assistant } = req.body || {};
-    const apiKey = process.env.OPENAI_API_KEY;
+    const apiKey = process.env.GEMINI_API_KEY;
 
     if (!apiKey) {
-      return res.status(500).json({ error: "API key not configured" });
+      return res.status(500).json({
+        error: "Gemini API key not configured"
+      });
     }
 
     if (!message) {
-      return res.status(400).json({ error: "Message required" });
+      return res.status(400).json({
+        error: "Message required"
+      });
     }
 
     const personality =
@@ -22,18 +26,24 @@ export default async function handler(req, res) {
         : "You are DIL AI, a friendly male AI assistant.";
 
     const response = await fetch(
-      "https://api.openai.com/v1/responses",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
       {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${apiKey}`
+          "x-goog-api-key": apiKey
         },
         body: JSON.stringify({
-          model: "gpt-4.1-mini",
-          instructions: personality +
-            " Reply in the same language as the user.",
-          input: message
+          systemInstruction: {
+            parts: [{
+              text: personality +
+                " Reply in the same language as the user. Be helpful and friendly."
+            }]
+          },
+          contents: [{
+            role: "user",
+            parts: [{ text: message }]
+          }]
         })
       }
     );
@@ -42,20 +52,20 @@ export default async function handler(req, res) {
 
     if (!response.ok) {
       return res.status(500).json({
-        error: data.error?.message || "AI request failed"
+        error: data.error?.message || "Gemini request failed"
       });
     }
 
-    const reply = (data.output || [])
-      .flatMap(item => item.content || [])
-      .filter(item => item.type === "output_text")
-      .map(item => item.text)
-      .join("\n");
+    const reply =
+      data.candidates?.[0]?.content?.parts
+        ?.map(part => part.text || "")
+        .join("") || "No reply received";
 
     return res.status(200).json({ reply });
 
   } catch (error) {
-    return res.status(500).json({ error: "Server error" });
+    return res.status(500).json({
+      error: "Server error. Please try again."
+    });
   }
-      }
-      
+}
